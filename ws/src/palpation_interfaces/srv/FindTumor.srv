@@ -1,0 +1,4 @@
+int32 n_avg          # 何フレームの深度を中央値で合成するか（0 なら既定値）
+int32 n_yolo         # YOLO の楕円を何回見て平均するか（手首合わせ用。0 なら 1 回）
+---
+palpation_interfaces/TumorDetection detection

@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<!-- xArm7 ＋ 触診ハンド ＋ D405
+     付き方（手先から見た位置・向き）は config/extrinsics.yaml（ハンドアイ校正で上書きする） -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="palpation_robot">
+  <xacro:arg name="extrinsics" default="$(find palpation_description)/config/extrinsics.yaml"/>
+  <xacro:arg name="robot_ip" default=""/>
+  <xacro:arg name="ros2_control_plugin" default="uf_robot_hardware/UFRobotSystemHardware"/>
+  <xacro:arg name="hw_ns" default="xarm"/>
+
+  <xacro:property name="ext" value="${xacro.load_yaml('$(arg extrinsics)')}"/>
+  <xacro:property name="hm" value="${ext['hand_mount']}"/>
+  <xacro:property name="cm" value="${ext['camera_mount']}"/>
+
+  <!-- xArm7（公式 xarm_description） -->
+  <xacro:include filename="$(find xarm_description)/urdf/xarm_device_macro.xacro"/>
+  <xacro:xarm_device dof="7" robot_type="xarm" hw_ns="$(arg hw_ns)" robot_ip="$(arg robot_ip)"
+    ros2_control_plugin="$(arg ros2_control_plugin)"/>
+
+  <!-- ハンド -->
+  <xacro:include filename="$(find palpation_description)/urdf/hand.xacro"/>
+  <xacro:palpation_hand parent="link_eef"
+    mount_xyz="${hm['xyz'][0]} ${hm['xyz'][1]} ${hm['xyz'][2]}"
+    mount_rpy="${hm['rpy'][0]} ${hm['rpy'][1]} ${hm['rpy'][2]}"/>
+
+  <!-- D405：ここでは camera_link まで。camera_link → 光学フレームは realsense2_camera が出す -->
+  <link name="camera_link">
+    <visual>
+      <!-- 本体の中心は、基準点（左のカメラ、ガラスの約4mm奥と仮定）から見てここ -->
+      <origin xyz="-0.0075 -0.009 0" rpy="0 0 0"/>
+      <geometry><box size="0.023 0.042 0.042"/></geometry>
+      <material name="cam_silver"><color rgba="0.8 0.8 0.82 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="-0.0075 -0.009 0" rpy="0 0 0"/>
+      <geometry><box size="0.023 0.042 0.042"/></geometry>
+    </collision>
+  </link>
+  <joint name="camera_mount" type="fixed">
+    <parent link="link_eef"/>
+    <child link="camera_link"/>
+    <origin xyz="${cm['xyz'][0]} ${cm['xyz'][1]} ${cm['xyz'][2]}" rpy="${cm['rpy'][0]} ${cm['rpy'][1]} ${cm['rpy'][2]}"/>
+  </joint>
+</robot>

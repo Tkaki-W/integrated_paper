@@ -1,0 +1,14 @@
+# 構えの計算。アームの目標位置は司令塔が tf で出す
+float64[] profile_u
+float64[] profile_v
+bool use_policy                       # 強化学習の補正を使うか
+---
+bool success
+string message
+int32 fingers                         # 2: つまむ、1: 押す
+float64 slide                         # ゲル指のスライド [mm]
+float64 slide_pad                     # パッド指のスライド [mm]
+float64 roll                          # ロール [deg]
+float64 forward                       # ハンド中心線のずらし（指先側）[mm]
+float64 lateral                       # 同（ゲル指側）[mm]
+float64 height                        # 皮膚からロール軸までの高さ [mm]

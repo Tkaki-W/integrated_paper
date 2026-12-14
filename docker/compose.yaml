@@ -1,0 +1,16 @@
+services:
+  ros:
+    build: .
+    network_mode: host        # xArm（LAN）と ROS 2 の通信
+    privileged: true          # D405・ハンドの USB（usbipd で WSL に渡したもの）
+    volumes:
+      - /dev:/dev
+      - ../ws:/ws             # colcon のワークスペース（統合_ROS/ws）
+      - /tmp/.X11-unix:/tmp/.X11-unix   # rviz（WSLg）
+      - /mnt/wslg:/mnt/wslg
+    environment:
+      - DISPLAY=${DISPLAY}
+      - WAYLAND_DISPLAY=${WAYLAND_DISPLAY}
+      - XDG_RUNTIME_DIR=/mnt/wslg/runtime-dir
+    stdin_open: true
+    tty: true

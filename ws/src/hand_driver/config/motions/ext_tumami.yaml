@@ -1,0 +1,10 @@
+# DEMO_MODE 2: 外指・中指でつまむ（先輩のデモ）。元: hand_cpp/MotionPlayerGs2dC/Motion.cpp の extTumamiMotion
+# type: position=すぐ動く / current=電流の上限 / buffered=時間をかけて動く（積んでまとめて実行）
+#       sweep=始め→終わりを 10ms ごとに補間 / buffered_current=電流の上限を積む
+# joints: [[ID, 値], ...]（値は 0.1deg・0.1mm・電流）、ms: 時間 [ms]
+steps:
+  - {type: current, ms: 100, joints: [[7, 150], [8, 150]]}  # 7,8番を弱く
+  - {type: position, ms: 500, joints: [[7, -150]]}  # 指を上げる
+  - {type: position, ms: 2000, joints: [[2, 860], [8, -150], [10, -50]]}
+  - {type: position, ms: 500, joints: [[7, 0]]}  # 指を下げる
+  - {type: position, ms: 1000, joints: [[1, 360]]}

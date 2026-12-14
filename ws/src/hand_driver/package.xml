@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>hand_driver</name>
+  <version>0.1.0</version>
+  <description>触診ハンドのドライバ（MotionPlayerGs2dC の C++ を ROS 2 に移植）</description>
+  <maintainer email="todo@example.com">Takaki Noda</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>sensor_msgs</depend>
+  <depend>palpation_interfaces</depend>
+  <depend>ament_index_cpp</depend>
+  <depend>yaml-cpp</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

@@ -1,0 +1,5 @@
+# 決まった動き（hand_driver/config/motions/<name>.yaml）を再生する。先輩のデモなど
+string name           # 例: five_type_palpation, ext_tumami
+---
+bool success
+string message

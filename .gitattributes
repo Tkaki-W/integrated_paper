@@ -1,0 +1,8 @@
+# 改行を LF にそろえる（Windows で checkout しても Docker の中のシェルや Python が壊れないように）
+* text=auto eol=lf
+# 中身を書き換えないファイル
+*.png binary
+*.stl binary
+*.pt binary
+*.zip binary
+*.npz binary

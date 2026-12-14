@@ -1,0 +1,20 @@
+# colcon がビルドで作るもの（各自の PC で colcon build すればできる）
+ws/build/
+ws/install/
+ws/log/
+
+# 計測の記録（画像・深度・plan の json。大きくなるので入れない）
+ws/logs/
+
+# Python が自動で作るもの
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# エディタ・OS が作るもの
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

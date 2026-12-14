@@ -1,0 +1,16 @@
+/**:
+  ros__parameters:
+    port: /dev/ttyUSB0      # ls /dev/ttyUSB* /dev/ttyACM* で確認
+    joint_move_ms: 1000     # 構え・指上げにかける時間
+    command_move_ms: 300    # joint_command（関節を名前で指定）で動かす時間
+    margin_ms: 300          # 動き終わるまでの余裕
+    pinch_target: 180       # つまむ位置（ID1、ID4 はその逆）
+    release_target: -30     # 離す位置
+    pinch_move_ms: 1000
+    release_move_ms: 1000
+    pinch_hold_ms: 5000     # つまみ続ける時間
+    # 起動したらすぐ再生する動き。"" なら何もしない
+    #   five_type_palpation = DEMO_MODE 1、ext_tumami = DEMO_MODE 2（config/motions/ の中）
+    startup_motion: ""
+    # 電流の上限（ID1〜16 の順）
+    currents: [80, 50, 50, 50, 50, 50, 350, 100, 50, 50, 350, 100, 50, 50, 50, 50]

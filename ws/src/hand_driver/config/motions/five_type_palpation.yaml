@@ -1,0 +1,50 @@
+# DEMO_MODE 1: 5種類の触診（先輩のデモ）。元: hand_cpp/MotionPlayerGs2dC/Motion.cpp の fiveTypePalpation
+# type: position=すぐ動く / current=電流の上限 / buffered=時間をかけて動く（積んでまとめて実行）
+#       sweep=始め→終わりを 10ms ごとに補間 / buffered_current=電流の上限を積む
+# joints: [[ID, 値], ...]（値は 0.1deg・0.1mm・電流）、ms: 時間 [ms]
+steps:
+  - {type: buffered, ms: 100, joints: [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [15, 0], [16, 0]]}
+  - {type: buffered, ms: 1000, joints: [[1, 0], [2, -450], [3, 50], [4, 0], [5, 0], [6, 80], [15, 0], [16, 0]]}
+  - {type: buffered, ms: 500, joints: [[4, -250]]}  # 右指は添える
+  - {type: buffered_current, ms: 100, joints: [[1, -30]]}  # 1を弱める
+  - {type: buffered, ms: 500, joints: [[1, 0], [3, 180]]}
+  - {type: buffered, ms: 500, joints: [[1, -80], [3, 0]]}
+  - {type: buffered, ms: 500, joints: [[1, -80], [3, 0]]}
+  - {type: buffered, ms: 500, joints: [[1, 0], [3, 180]]}
+  - {type: buffered, ms: 500, joints: [[1, 0], [3, 180]]}
+  - {type: buffered, ms: 500, joints: [[1, -80], [3, 0]]}
+  - {type: buffered, ms: 500, joints: [[1, -80], [3, 0]]}
+  - {type: buffered, ms: 500, joints: [[1, 0], [3, 180]]}
+  - {type: buffered, ms: 500, joints: [[1, 0], [3, 180]]}
+  - {type: buffered, ms: 2000, joints: [[1, 0], [3, 0]]}
+  - {type: buffered_current, ms: 100, joints: [[1, 50]]}  # 1を強める
+  - {type: buffered, ms: 600, joints: [[1, -100]]}
+  - {type: buffered, ms: 400, joints: [[1, 20]]}
+  - {type: buffered, ms: 600, joints: [[1, -100]]}
+  - {type: buffered, ms: 400, joints: [[1, 20]]}
+  - {type: buffered, ms: 600, joints: [[1, -100]]}
+  - {type: buffered, ms: 1000, joints: [[1, 20]]}
+  - {type: buffered, ms: 500, joints: [[1, 0], [2, -600], [3, 100], [4, 0], [5, 600], [6, 0], [15, 0], [16, 0]]}
+  - {type: buffered, ms: 2000, joints: [[1, 30], [4, -50]]}
+  - {type: buffered, ms: 300, joints: [[3, 110], [6, 30]]}
+  - {type: buffered, ms: 300, joints: [[3, 180], [6, 0]]}
+  - {type: buffered, ms: 300, joints: [[3, 180], [6, 0]]}
+  - {type: buffered, ms: 300, joints: [[3, 40], [6, 50]]}
+  - {type: buffered, ms: 300, joints: [[3, 40], [6, 50]]}
+  - {type: buffered, ms: 300, joints: [[3, 180], [6, 0]]}
+  - {type: buffered, ms: 300, joints: [[3, 180], [6, 0]]}
+  - {type: buffered, ms: 300, joints: [[3, 40], [6, 50]]}
+  - {type: buffered, ms: 300, joints: [[3, 40], [6, 50]]}
+  - {type: buffered, ms: 1000, joints: [[3, 50], [6, 30]]}
+  - {type: buffered_current, ms: 500, joints: [[2, 100], [5, 100]]}
+  - {type: buffered, ms: 500, joints: [[2, -600], [5, 550]]}
+  - {type: buffered, ms: 500, joints: [[2, -400], [5, 300]]}
+  - {type: buffered, ms: 500, joints: [[2, -600], [5, 550]]}
+  - {type: buffered, ms: 500, joints: [[2, -400], [5, 350]]}
+  - {type: buffered, ms: 500, joints: [[2, -600], [5, 550]]}
+  - {type: buffered, ms: 500, joints: [[2, -400], [5, 350]]}
+  - {type: buffered, ms: 500, joints: [[2, -600], [5, 550]]}
+  - {type: buffered, ms: 500, joints: [[15, -30], [16, 30]]}
+  - {type: buffered, ms: 1500, joints: [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [15, 0], [16, 0]]}
+  - {type: buffered_current, ms: 100, joints: [[7, 350], [8, 300], [9, 50], [10, 50], [11, 350], [12, 300], [13, 50], [14, 50]]}
+  - {type: buffered, ms: 1500, joints: [[7, 0], [8, 0], [9, 0], [10, 0], [11, 0], [12, 0], [13, 0], [14, 0]]}  # 初期姿勢

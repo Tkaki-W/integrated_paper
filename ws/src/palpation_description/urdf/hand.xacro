@@ -1,0 +1,167 @@
+<?xml version="1.0"?>
+<!-- 触診ハンド（中央の2本の指：ゲル指・パッド指）
+     座標は CAD（Mojuco/CLAUDE.md）と同じ：x＝横（ゲル指が＋）、y＝指の長さ方向（指先が −y）、z＝上下（手の甲が＋）
+     メッシュは Mojuco/assets/meshes（mm・CAD の位置のまま）を 0.001 倍して使う
+     関節の値（hand_driver の joint_states と同じ決まり）
+       *_slide : CAD の位置から外側へ [m]（実機の内側の限界が 0.005）
+       *_roll  : 内側へ傾ける向きが＋ [rad]（0 でゲル・パッドが真下）
+       *_flex  : 屈曲1、下へ曲げる向きが＋ [rad]
+       *_flex2 : 屈曲2、同じ -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:property name="mm" value="0.001"/>
+  <xacro:property name="roll_x" value="20.0"/>
+  <xacro:property name="roll_z" value="-19.0"/>
+  <xacro:property name="flex1_y" value="-111.7"/>
+  <xacro:property name="flex2_y" value="-158.7"/>
+  <xacro:property name="gel_t" value="7.0"/>
+
+  <xacro:macro name="mesh_visual" params="file x y z color">
+    <visual>
+      <origin xyz="${x*mm} ${y*mm} ${z*mm}" rpy="0 0 0"/>
+      <geometry><mesh filename="package://palpation_description/meshes/hand/${file}.stl" scale="${mm} ${mm} ${mm}"/></geometry>
+      <material name="${color}"/>
+    </visual>
+    <collision>
+      <origin xyz="${x*mm} ${y*mm} ${z*mm}" rpy="0 0 0"/>
+      <geometry><mesh filename="package://palpation_description/meshes/hand/${file}.stl" scale="${mm} ${mm} ${mm}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <xacro:macro name="plate_part" params="geom size x y z">
+    <visual>
+      <origin xyz="${x*mm} ${y*mm} ${z*mm}" rpy="0 0 0"/>
+      <geometry>
+        <xacro:if value="${geom == 'box'}"><box size="${size}"/></xacro:if>
+        <xacro:if value="${geom == 'cyl'}"><cylinder radius="0.032" length="0.010"/></xacro:if>
+      </geometry>
+      <material name="jig_black"/>
+    </visual>
+    <collision>
+      <origin xyz="${x*mm} ${y*mm} ${z*mm}" rpy="0 0 0"/>
+      <geometry>
+        <xacro:if value="${geom == 'box'}"><box size="${size}"/></xacro:if>
+        <xacro:if value="${geom == 'cyl'}"><cylinder radius="0.032" length="0.010"/></xacro:if>
+      </geometry>
+    </collision>
+  </xacro:macro>
+
+  <!-- 1本の指。side＝gel/pad、s＝+1（ゲル指）/−1（パッド指） -->
+  <xacro:macro name="finger" params="prefix side s color">
+    <link name="${prefix}${side}_slider"/>
+    <joint name="${prefix}${side}_slide" type="prismatic">
+      <parent link="${prefix}hand_base"/>
+      <child link="${prefix}${side}_slider"/>
+      <axis xyz="${s} 0 0"/>
+      <limit lower="0.0" upper="0.022" effort="10" velocity="0.05"/>
+    </joint>
+
+    <link name="${prefix}${side}_base">
+      <xacro:mesh_visual file="${side}_base_0" x="${-s*roll_x}" y="0" z="${-roll_z}" color="${color}"/>
+    </link>
+    <joint name="${prefix}${side}_roll" type="revolute">
+      <parent link="${prefix}${side}_slider"/>
+      <child link="${prefix}${side}_base"/>
+      <origin xyz="${s*roll_x*mm} 0 ${roll_z*mm}" rpy="0 0 0"/>
+      <axis xyz="0 ${s} 0"/>
+      <limit lower="${-pi/2}" upper="${pi/2}" effort="5" velocity="3"/>
+    </joint>
+
+    <!-- 屈曲1の軸はロール軸と交わる -->
+    <link name="${prefix}${side}_link1">
+      <xacro:mesh_visual file="${side}_link1_0" x="${-s*roll_x}" y="${-flex1_y}" z="${-roll_z}" color="${color}"/>
+    </link>
+    <joint name="${prefix}${side}_flex" type="revolute">
+      <parent link="${prefix}${side}_base"/>
+      <child link="${prefix}${side}_link1"/>
+      <origin xyz="0 ${flex1_y*mm} 0" rpy="0 0 0"/>
+      <axis xyz="1 0 0"/>
+      <limit lower="${-pi/2}" upper="${pi/2}" effort="5" velocity="3"/>
+    </joint>
+
+    <link name="${prefix}${side}_link2">
+      <xacro:mesh_visual file="${side}_link2_0" x="${-s*roll_x}" y="${-flex2_y}" z="${-roll_z}" color="${color}"/>
+    </link>
+    <joint name="${prefix}${side}_flex2" type="revolute">
+      <parent link="${prefix}${side}_link1"/>
+      <child link="${prefix}${side}_link2"/>
+      <origin xyz="0 ${(flex2_y - flex1_y)*mm} 0" rpy="0 0 0"/>
+      <axis xyz="1 0 0"/>
+      <limit lower="${-pi/2}" upper="${pi/2}" effort="5" velocity="3"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- ハンド全体。parent（xArm の link_eef）から mount_xyz/rpy の位置に付ける -->
+  <!-- ①・④の外側の指（サーボ ID7〜10・ID11〜14）。CAD の palm_palm_1 から切り出したメッシュ（f{n}_link0〜3）。
+       関節の位置は STEP の円筒（サーボホーン・軸受け）から読んだ値 [mm]。n=1 が x＋側（ゲル指側）、n=4 は x を反転。
+         root（付け根, ID7/11）: 軸 y、(±32, 0, −29)  ← 軸受けの穴から推定。実機で要確認
+         j3（第三, ID8/12）    : 軸 z、(±87, 7)
+         j2（第二, ID9/13）    : 軸 x、y −73, z −16
+         j1（第一, ID10/14）   : 軸 x、y −118.5, z −16
+       向きはロボットハンドメモに合わせて「下向き・内向きが＋」。範囲は ±45° -->
+  <xacro:macro name="aux_finger" params="prefix n s color">
+    <xacro:aux_joint prefix="${prefix}" n="${n}" k="0" name="root" parent="${prefix}hand_base"
+        px="${s*32}" py="0" pz="-29" ox="${s*32}" oy="0" oz="-29" axis="0 ${s} 0" color="${color}"/>
+    <xacro:aux_joint prefix="${prefix}" n="${n}" k="1" name="j3" parent="${prefix}f${n}_root_link"
+        px="${s*87}" py="7" pz="-16" ox="${s*(87-32)}" oy="7" oz="13" axis="0 0 ${-s}" color="${color}"/>
+    <xacro:aux_joint prefix="${prefix}" n="${n}" k="2" name="j2" parent="${prefix}f${n}_j3_link"
+        px="${s*87}" py="-73" pz="-16" ox="0" oy="-80" oz="0" axis="1 0 0" color="${color}"/>
+    <xacro:aux_joint prefix="${prefix}" n="${n}" k="3" name="j1" parent="${prefix}f${n}_j2_link"
+        px="${s*87}" py="-118.5" pz="-16" ox="0" oy="-45.5" oz="0" axis="1 0 0" color="${color}"/>
+  </xacro:macro>
+  <!-- px,py,pz＝関節の CAD 上の位置（見た目をずらす量）、ox,oy,oz＝1つ前の関節からの位置 -->
+  <xacro:macro name="aux_joint" params="prefix n k name parent px py pz ox oy oz axis color">
+    <link name="${prefix}f${n}_${name}_link">
+      <xacro:mesh_visual file="f${n}_link${k}" x="${-px}" y="${-py}" z="${-pz}" color="${color}"/>
+    </link>
+    <joint name="${prefix}f${n}_${name}" type="revolute">
+      <parent link="${parent}"/>
+      <child link="${prefix}f${n}_${name}_link"/>
+      <origin xyz="${ox*mm} ${oy*mm} ${oz*mm}" rpy="0 0 0"/>
+      <axis xyz="${axis}"/>
+      <limit lower="${-pi/4}" upper="${pi/4}" effort="5" velocity="3"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="palpation_hand" params="prefix:='' parent mount_xyz mount_rpy">
+    <material name="hand_gray"><color rgba="0.75 0.75 0.78 1"/></material>
+    <material name="gel_blue"><color rgba="0.35 0.6 0.9 1"/></material>
+    <material name="pad_orange"><color rgba="0.95 0.6 0.25 1"/></material>
+    <material name="jig_black"><color rgba="0.12 0.12 0.12 1"/></material>
+
+    <link name="${prefix}hand_base">
+      <xacro:mesh_visual file="palm_palm_0" x="0" y="0" z="0" color="hand_gray"/>
+      <xacro:mesh_visual file="palm_palm_1_body" x="0" y="0" z="0" color="hand_gray"/>
+      <!-- 治具の下のパーツ（STEP「触診ロボットハンド治具_D405moved」）。
+           ハンドの後ろの面（y=74.2、M3×2）に治具の板の面（治具の y=−5）を当てる。上下は M3 穴の真ん中を溝の真ん中に合わせた -->
+      <xacro:mesh_visual file="jig_lower" x="0" y="79.2" z="-38.25" color="jig_black"/>
+      <!-- 治具の上の板（実測：厚み10、フランジの中心は治具の板の面から後ろへ45、左右のずれ0）。形は箱＋円で近似 -->
+      <xacro:plate_part geom="box" size="0.064 0.045 0.010" x="0" y="96.7" z="26.75"/>
+      <xacro:plate_part geom="cyl" size="" x="0" y="119.2" z="26.75"/>
+    </link>
+    <joint name="${prefix}hand_mount" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${prefix}hand_base"/>
+      <origin xyz="${mount_xyz}" rpy="${mount_rpy}"/>
+    </joint>
+
+    <xacro:finger prefix="${prefix}" side="gel" s="1" color="gel_blue"/>
+    <xacro:finger prefix="${prefix}" side="pad" s="-1" color="pad_orange"/>
+    <xacro:aux_finger prefix="${prefix}" n="1" s="1" color="hand_gray"/>
+    <xacro:aux_finger prefix="${prefix}" n="4" s="-1" color="hand_gray"/>
+
+    <!-- 接触面の中心（tf で「ゲルが今どこにあるか」を引けるようにする）。z 軸＝面の外向き -->
+    <link name="${prefix}gel_center"/>
+    <joint name="${prefix}gel_center_joint" type="fixed">
+      <parent link="${prefix}gel_link2"/>
+      <child link="${prefix}gel_center"/>
+      <origin xyz="${1.3*mm} ${(-217.7 - flex2_y)*mm} ${(-29.2 - gel_t - roll_z)*mm}" rpy="${pi} 0 0"/>
+    </joint>
+    <link name="${prefix}pad_center"/>
+    <joint name="${prefix}pad_center_joint" type="fixed">
+      <parent link="${prefix}pad_link2"/>
+      <child link="${prefix}pad_center"/>
+      <origin xyz="${1.3*mm} ${(-217.7 - flex2_y)*mm} ${(-34.26 - roll_z)*mm}" rpy="${pi} 0 0"/>
+    </joint>
+  </xacro:macro>
+</robot>

@@ -1,0 +1,6 @@
+float64 slide         # [mm]
+float64 slide_pad     # [mm]
+float64 roll          # [deg]
+---
+bool success
+string message

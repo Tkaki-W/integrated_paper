@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>palpation_bringup</name>
+  <version>0.1.0</version>
+  <description>自動触診システムのノードをまとめて起動する launch</description>
+  <maintainer email="none@example.com">palpation</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>palpation_perception</exec_depend>
+  <exec_depend>palpation_planner</exec_depend>
+  <exec_depend>hand_driver</exec_depend>
+  <exec_depend>palpation_description</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
