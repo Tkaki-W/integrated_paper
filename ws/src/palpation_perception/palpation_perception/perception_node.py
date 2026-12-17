@@ -86,7 +86,7 @@ class PerceptionNode(Node):
             self.get_logger().warn(res.message)
             return res
         try:
-            m = self.cam.precise_measure(dirs)
+            m = self.cam.precise_measure(dirs, quick=req.quick)
         except RuntimeError as e:
             res.success, res.message = False, str(e)
             self.get_logger().warn(res.message)

@@ -1,0 +1,14 @@
+# カメラの点群から「ぶつかってはいけない物」の地図（Octomap：1cm 角の立方体の集まり）を作る
+#   点群は rs_tcp_node（driver:=tcp）か公式の realsense2_camera（driver:=official）が出す
+#   ロボット自身（アーム・ハンド・カメラ）に当たった点は、MoveIt が自動で取り除く（padding の分だけ太らせて）
+sensors:
+  - d405
+d405:
+  sensor_plugin: occupancy_map_monitor/PointCloudOctomapUpdater
+  point_cloud_topic: /camera/camera/depth/color/points
+  max_range: 0.5              # これより遠い点は使わない [m]（D405 は近距離用）
+  point_subsample: 1          # 何点に 1 点使うか（rs_tcp_node 側ですでに間引いている）
+  padding_offset: 0.02        # ロボット自身を取り除くとき、形を太らせる量 [m]
+  padding_scale: 1.0
+  max_update_rate: 2.0        # 地図を更新する回数の上限 [Hz]
+  filtered_cloud_topic: /octomap_filtered_cloud   # ロボットを取り除いた後の点群（rviz で確認用）

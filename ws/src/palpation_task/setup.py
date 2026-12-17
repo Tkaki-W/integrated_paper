@@ -9,5 +9,6 @@ setup(
                 ("share/" + package_name, ["package.xml"])],
     install_requires=["setuptools"],
     zip_safe=True,
-    entry_points={"console_scripts": ["task_node = palpation_task.task_node:main"]},
+    entry_points={"console_scripts": ["task_node = palpation_task.task_node:main",
+                                      "arm_task_node = palpation_task.arm_task_node:main"]},
 )

@@ -1,0 +1,171 @@
+<?xml version="1.0"?>
+<!-- MoveIt 用の「意味づけ」（URDF に足りない情報）
+     ・どの関節で計画するか（グループ arm ＝ xArm の joint1〜7）
+     ・ぶつかりチェックをしなくてよい組み合わせ（隣どうしの部品、ハンドの部品どうし）
+     ハンドの指はアームの計画では動かさない（今の形のまま、ぶつかりだけ見る） -->
+<robot name="palpation_robot">
+  <!-- 計画するグループ：台座 link_base から手先 link_eef までの 7 関節 -->
+  <group name="arm">
+    <chain base_link="link_base" tip_link="link_eef"/>
+  </group>
+  <group_state name="home" group="arm">
+    <joint name="joint1" value="0"/><joint name="joint2" value="0"/><joint name="joint3" value="0"/>
+    <joint name="joint4" value="0"/><joint name="joint5" value="0"/><joint name="joint6" value="0"/>
+    <joint name="joint7" value="0"/>
+  </group_state>
+  <!-- xArm7 どうし（公式 xarm_moveit_config と同じ） -->
+  <disable_collisions link1="link1" link2="link2" reason="Adjacent"/>
+  <disable_collisions link1="link1" link2="link3" reason="Never"/>
+  <disable_collisions link1="link1" link2="link4" reason="Never"/>
+  <disable_collisions link1="link1" link2="link_base" reason="Adjacent"/>
+  <disable_collisions link1="link2" link2="link3" reason="Adjacent"/>
+  <disable_collisions link1="link2" link2="link_base" reason="Never"/>
+  <disable_collisions link1="link3" link2="link4" reason="Adjacent"/>
+  <disable_collisions link1="link3" link2="link5" reason="Never"/>
+  <disable_collisions link1="link3" link2="link6" reason="Never"/>
+  <disable_collisions link1="link3" link2="link7" reason="Never"/>
+  <disable_collisions link1="link3" link2="link_base" reason="Never"/>
+  <disable_collisions link1="link4" link2="link5" reason="Adjacent"/>
+  <disable_collisions link1="link4" link2="link6" reason="Never"/>
+  <disable_collisions link1="link4" link2="link7" reason="Never"/>
+  <disable_collisions link1="link5" link2="link6" reason="Adjacent"/>
+  <disable_collisions link1="link5" link2="link7" reason="Never"/>
+  <disable_collisions link1="link6" link2="link7" reason="Adjacent"/>
+  <!-- ハンド・カメラの部品どうし、ハンドとアームの先端（付け根で接しているので） -->
+  <disable_collisions link1="hand_base" link2="gel_base" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="gel_link1" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="gel_link2" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="pad_base" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="pad_link1" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="pad_link2" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="f1_root_link" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="f1_j3_link" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="f1_j2_link" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="gel_link1" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="gel_link2" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="pad_base" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="pad_link1" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="pad_link2" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="f1_root_link" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="f1_j3_link" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="f1_j2_link" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="gel_base" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="gel_link2" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="pad_base" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="pad_link1" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="pad_link2" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="f1_root_link" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="f1_j3_link" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="f1_j2_link" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="gel_link1" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="pad_base" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="pad_link1" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="pad_link2" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="f1_root_link" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="f1_j3_link" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="f1_j2_link" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="gel_link2" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="pad_link1" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="pad_link2" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="f1_root_link" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="f1_j3_link" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="f1_j2_link" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="pad_base" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="pad_link2" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="f1_root_link" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="f1_j3_link" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="f1_j2_link" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="pad_link1" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="pad_link2" link2="f1_root_link" reason="Hand"/>
+  <disable_collisions link1="pad_link2" link2="f1_j3_link" reason="Hand"/>
+  <disable_collisions link1="pad_link2" link2="f1_j2_link" reason="Hand"/>
+  <disable_collisions link1="pad_link2" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="pad_link2" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="pad_link2" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="pad_link2" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="pad_link2" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="pad_link2" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="f1_root_link" link2="f1_j3_link" reason="Hand"/>
+  <disable_collisions link1="f1_root_link" link2="f1_j2_link" reason="Hand"/>
+  <disable_collisions link1="f1_root_link" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="f1_root_link" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="f1_root_link" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="f1_root_link" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="f1_root_link" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="f1_root_link" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="f1_j3_link" link2="f1_j2_link" reason="Hand"/>
+  <disable_collisions link1="f1_j3_link" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="f1_j3_link" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="f1_j3_link" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="f1_j3_link" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="f1_j3_link" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="f1_j3_link" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="f1_j2_link" link2="f1_j1_link" reason="Hand"/>
+  <disable_collisions link1="f1_j2_link" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="f1_j2_link" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="f1_j2_link" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="f1_j2_link" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="f1_j2_link" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="f1_j1_link" link2="f4_root_link" reason="Hand"/>
+  <disable_collisions link1="f1_j1_link" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="f1_j1_link" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="f1_j1_link" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="f1_j1_link" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="f4_root_link" link2="f4_j3_link" reason="Hand"/>
+  <disable_collisions link1="f4_root_link" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="f4_root_link" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="f4_root_link" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="f4_j3_link" link2="f4_j2_link" reason="Hand"/>
+  <disable_collisions link1="f4_j3_link" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="f4_j3_link" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="f4_j2_link" link2="f4_j1_link" reason="Hand"/>
+  <disable_collisions link1="f4_j2_link" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="f4_j1_link" link2="camera_link" reason="Hand"/>
+  <disable_collisions link1="hand_base" link2="link7" reason="Mount"/>
+  <disable_collisions link1="gel_base" link2="link7" reason="Mount"/>
+  <disable_collisions link1="gel_link1" link2="link7" reason="Mount"/>
+  <disable_collisions link1="gel_link2" link2="link7" reason="Mount"/>
+  <disable_collisions link1="pad_base" link2="link7" reason="Mount"/>
+  <disable_collisions link1="pad_link1" link2="link7" reason="Mount"/>
+  <disable_collisions link1="pad_link2" link2="link7" reason="Mount"/>
+  <disable_collisions link1="f1_root_link" link2="link7" reason="Mount"/>
+  <disable_collisions link1="f1_j3_link" link2="link7" reason="Mount"/>
+  <disable_collisions link1="f1_j2_link" link2="link7" reason="Mount"/>
+  <disable_collisions link1="f1_j1_link" link2="link7" reason="Mount"/>
+  <disable_collisions link1="f4_root_link" link2="link7" reason="Mount"/>
+  <disable_collisions link1="f4_j3_link" link2="link7" reason="Mount"/>
+  <disable_collisions link1="f4_j2_link" link2="link7" reason="Mount"/>
+  <disable_collisions link1="f4_j1_link" link2="link7" reason="Mount"/>
+  <disable_collisions link1="camera_link" link2="link7" reason="Mount"/>
+</robot>

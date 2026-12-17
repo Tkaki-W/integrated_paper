@@ -1,0 +1,409 @@
+# 司令塔（アームあり版）: 卒論の main.py と同じ流れを、MoveIt と tf で動かす
+#   探す → カメラを腫瘍の真上 120mm へ → 手首を短軸に合わせる（θ / θ+180° から届く・ぶつからない方）
+#   → 精密に測る → つまみ方を計算 → 構える → 指を上げる → 腫瘍の上へ → 下ろす → つまむ → 上げる
+#
+# 使い方（ターミナル 3 つ）
+#   T1: ros2 launch palpation_bringup bringup.launch.py rviz:=false hand:=true
+#   T2: ros2 launch palpation_moveit_config moveit.launch.py robot_ip:=192.168.1.211 octomap:=false
+#   T3: ros2 run palpation_task arm_task_node
+#   最初に、カメラがファントムを 15〜20cm 上から見下ろす位置へ、人がアームを置いておく（Web UI など）
+#
+# アームの動かし方
+#   どの動きも「直線（Cartesian）」で、MoveIt に経路を作らせてから動かす。MoveIt は机（scene_node が置く箱）に
+#   ぶつからないか、関節が急に回らないかを確かめる。経路を表示してから Enter で実行（s + Enter で中止）
+#   速さは手先 20 mm/s（元の main.py と同じ）
+import math
+import threading
+import time
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import Pose
+from moveit_msgs.action import ExecuteTrajectory
+from moveit_msgs.srv import GetCartesianPath, GetPositionIK
+from rclpy.action import ActionClient
+from rclpy.duration import Duration
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.node import Node
+from rclpy.time import Time
+from tf2_ros import Buffer, TransformListener
+
+from palpation_interfaces.action import Pinch
+from palpation_interfaces.srv import FindTumor, LiftFingers, PreciseMeasure, PlanGrasp, SetStance
+
+BASE, EEF = "link_base", "link_eef"
+GROUP = "arm"
+CAM_DIST = 0.120         # 測るときのカメラ→腫瘍の距離 [m]（元の TARGET_DIST）
+CENTER_TOL = 0.0015      # カメラを腫瘍の真上に合わせるときの許容 [m]
+STEP_LIMIT = 0.050       # 合わせるときの 1 回の移動の上限 [m]（元の STEP_LIMIT）
+SAFE_UP = 0.040          # 横に動くときの余裕の高さ [m]（元の SAFE_UP）
+SPEED = 0.020            # 手先の速さ [m/s]（元の 20 mm/s）
+FINGER_LIFT_DEG = 15.0   # 下りるとき指先が先に当たらないように上げる角度
+ROUND_ASPECT = 1.2       # 長軸 ÷ 短軸 がこれ以下なら丸いとみなして手首を回さない
+ALIGN_TOL_DEG = 3.0      # 手首のずれがこれ以下なら回さない
+TABLE_TOP_Z = -0.001     # 机の上面（config/scene.yaml と同じ）
+TABLE_MARGIN = 0.010     # ゲルの面が机の上面からこれより下になる目標は断る
+GEL_R = 0.0172           # ロール軸 → ゲルの面 [m]（URDF の gel_center と同じ）
+JUMP_RAD = 0.35          # 経路の隣どうしの点で、関節がこれ以上回っていたら「急に回る経路」として断る
+
+
+# ---------- 行列の小道具（4x4 の同次変換） ----------
+def q2m(x, y, z, w):
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def m2q(R):
+    # 回転行列 → クォータニオン (x, y, z, w)
+    t = np.trace(R)
+    if t > 0:
+        s = 2 * math.sqrt(t + 1)
+        return ((R[2, 1] - R[1, 2]) / s, (R[0, 2] - R[2, 0]) / s, (R[1, 0] - R[0, 1]) / s, s / 4)
+    i = int(np.argmax(np.diag(R)))
+    j, k = (i + 1) % 3, (i + 2) % 3
+    s = 2 * math.sqrt(1 + R[i, i] - R[j, j] - R[k, k])
+    q = [0.0, 0.0, 0.0, 0.0]
+    q[i], q[j], q[k], q[3] = s / 4, (R[j, i] + R[i, j]) / s, (R[k, i] + R[i, k]) / s, (R[k, j] - R[j, k]) / s
+    return tuple(q)
+
+
+def rotz(deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def to_pose(M):
+    p = Pose()
+    p.position.x, p.position.y, p.position.z = (float(v) for v in M[:3, 3])
+    p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w = (float(v) for v in m2q(M[:3, :3]))
+    return p
+
+
+def wrap_axis(deg):
+    # 軸の向きの差を -90〜90° にする（180° 回すと同じ軸なので）
+    return (deg + 90.0) % 180.0 - 90.0
+
+
+def heading(v):
+    return math.degrees(math.atan2(v[1], v[0]))
+
+
+class ArmTask(Node):
+    def __init__(self):
+        super().__init__("palpation_arm_task")
+        # tf は別のノードで受け続ける（メインのほうはサービスの返事を待って止まることがあるので）
+        self.tf_node = rclpy.create_node("palpation_arm_task_tf")
+        self.tf = Buffer()
+        self.tf_listener = TransformListener(self.tf, self.tf_node)
+        ex = SingleThreadedExecutor()
+        ex.add_node(self.tf_node)
+        threading.Thread(target=ex.spin, daemon=True).start()
+
+        self.cli_find = self.create_client(FindTumor, "/find_tumor")
+        self.cli_measure = self.create_client(PreciseMeasure, "/precise_measure")
+        self.cli_plan = self.create_client(PlanGrasp, "/plan_grasp")
+        self.cli_stance = self.create_client(SetStance, "/hand/set_stance")
+        self.cli_lift = self.create_client(LiftFingers, "/hand/lift_fingers")
+        self.cli_cart = self.create_client(GetCartesianPath, "/compute_cartesian_path")   # MoveIt：直線の経路
+        self.cli_ik = self.create_client(GetPositionIK, "/compute_ik")                    # MoveIt：逆運動学
+        self.act_pinch = ActionClient(self, Pinch, "/hand/pinch")
+        self.act_exec = ActionClient(self, ExecuteTrajectory, "/execute_trajectory")      # MoveIt：経路を実行
+        for cli in (self.cli_find, self.cli_measure, self.cli_plan, self.cli_stance, self.cli_lift,
+                    self.cli_cart, self.cli_ik):
+            while not cli.wait_for_service(timeout_sec=1.0):
+                self.get_logger().info(f"{cli.srv_name} を待っています…")
+        for act, name in ((self.act_pinch, "/hand/pinch"), (self.act_exec, "/execute_trajectory")):
+            while not act.wait_for_server(timeout_sec=1.0):
+                self.get_logger().info(f"{name} を待っています…")
+        while not self.tf.can_transform(BASE, "gel_center", Time(), Duration(seconds=1.0)):
+            self.get_logger().info("tf（link_base → gel_center）を待っています…")
+        self.get_logger().info("全部つながりました")
+
+    # ---------- 呼び出しの小道具 ----------
+    def call(self, client, req):
+        future = client.call_async(req)
+        rclpy.spin_until_future_complete(self, future)
+        return future.result()
+
+    def run_action(self, client, goal, feedback=None):
+        gf = client.send_goal_async(goal, feedback_callback=feedback)
+        rclpy.spin_until_future_complete(self, gf)
+        handle = gf.result()
+        if not handle.accepted:
+            return None
+        rf = handle.get_result_async()
+        rclpy.spin_until_future_complete(self, rf)
+        return rf.result().result
+
+    def mat(self, target, source):
+        # source の座標系が target の座標系から見てどこにあるか（4x4）
+        t = self.tf.lookup_transform(target, source, Time(), Duration(seconds=1.0)).transform
+        M = np.eye(4)
+        M[:3, :3] = q2m(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w)
+        M[:3, 3] = (t.translation.x, t.translation.y, t.translation.z)
+        return M
+
+    def point_in_base(self, frame, p):
+        return (self.mat(BASE, frame) @ np.array([p.x, p.y, p.z, 1.0]))[:3]
+
+    def stance(self, slide, slide_pad, roll):
+        req = SetStance.Request()
+        req.slide, req.slide_pad, req.roll = float(slide), float(slide_pad), float(roll)
+        return self.call(self.cli_stance, req)
+
+    # ---------- アームを直線で動かす ----------
+    def cartesian(self, waypoints):
+        # MoveIt に直線の経路を作ってもらう（机とぶつかる・届かないところで止まる → fraction < 1）
+        req = GetCartesianPath.Request()
+        req.header.frame_id = BASE
+        req.start_state.is_diff = True          # 今のアームの状態から
+        req.group_name = GROUP
+        req.link_name = EEF
+        req.waypoints = [to_pose(M) for M in waypoints]
+        req.max_step = 0.005                    # 5mm ごとに逆運動学を解く
+        req.jump_threshold = 0.0                # 関節の飛びは下で自分で調べる
+        req.avoid_collisions = True
+        req.max_velocity_scaling_factor = 0.1
+        req.max_acceleration_scaling_factor = 0.1
+        if hasattr(req, "max_cartesian_speed"):  # 手先の速さの上限
+            req.cartesian_speed_limited_link = EEF
+            req.max_cartesian_speed = SPEED
+        res = self.call(self.cli_cart, req)
+        traj = res.solution.joint_trajectory
+        # 関節が急に回る（ぐるっと回ってケーブルを引っ張る）経路でないか
+        q = np.array([pt.positions for pt in traj.points]) if traj.points else np.zeros((0, 7))
+        jump = float(np.abs(np.diff(q, axis=0)).max()) if len(q) > 1 else 0.0
+        travel = np.degrees(q[-1] - q[0]) if len(q) > 1 else np.zeros(7)
+        return res, res.fraction, jump, travel, traj.joint_names
+
+    def move(self, waypoints, label, confirm=True):
+        res, frac, jump, travel, names = self.cartesian(waypoints)
+        E = self.mat(BASE, EEF)
+        end = waypoints[-1][:3, 3]
+        self.get_logger().info(
+            f"【{label}】手先 ({E[0, 3] * 1000:.0f}, {E[1, 3] * 1000:.0f}, {E[2, 3] * 1000:.0f}) → "
+            f"({end[0] * 1000:.0f}, {end[1] * 1000:.0f}, {end[2] * 1000:.0f}) mm")
+        if frac < 0.999:
+            self.get_logger().error(f"   経路が {frac * 100:.0f}% までしか作れません（机にぶつかる・届かない）。止めます")
+            return False
+        if jump > JUMP_RAD:
+            self.get_logger().error(f"   途中で関節が {math.degrees(jump):.0f}° 飛ぶ経路です。止めます")
+            return False
+        moved = ", ".join(f"{n} {d:+.0f}°" for n, d in zip(names, travel) if abs(d) >= 1.0)
+        self.get_logger().info(f"   関節の回る量  {moved or 'ほぼなし'}")
+        if confirm and input("   rviz で確認して Enter で動かす（s + Enter で中止）> ").strip() == "s":
+            return False
+        r = self.run_action(self.act_exec, ExecuteTrajectory.Goal(trajectory=res.solution))
+        if r is None or r.error_code.val != 1:
+            self.get_logger().error(f"   実行に失敗しました（{None if r is None else r.error_code.val}）")
+            return False
+        return True
+
+    def ik_ok(self, M):
+        # その手先の姿勢に、机にぶつからずに届くか（MoveIt の逆運動学）
+        req = GetPositionIK.Request()
+        req.ik_request.group_name = GROUP
+        req.ik_request.robot_state.is_diff = True
+        req.ik_request.avoid_collisions = True
+        req.ik_request.ik_link_name = EEF
+        req.ik_request.pose_stamped.header.frame_id = BASE
+        req.ik_request.pose_stamped.pose = to_pose(M)
+        req.ik_request.timeout = Duration(seconds=0.2).to_msg()
+        return self.call(self.cli_ik, req).error_code.val == 1
+
+    # ---------- つかむときの手先の目標 ----------
+    def hand_point(self):
+        # ハンドの「つまむ基準点」：ハンドの中心線（x=0）上、ゲルの面の中心と同じ指の長さの位置、高さはロール軸
+        #   今の指の構え（slide・roll）を tf から読む → link_eef から見た位置を返す
+        Hg = self.mat("hand_base", "gel_center")
+        Hb = self.mat("hand_base", "gel_base")
+        p_hand = np.array([0.0, Hg[1, 3], Hb[2, 3], 1.0])
+        return (self.mat(EEF, "hand_base") @ p_hand)[:3]
+
+    def grasp_eef(self, R_eef, tumor, skin_z, forward_mm, lateral_mm, height_mm):
+        # 手首の向き R_eef のとき、基準点を「腫瘍 ＋ forward（指先側）＋ lateral（ゲル指側）」、
+        # 高さを「皮膚 ＋ height」に置く手先の姿勢（元の plan() と同じ決まり）
+        R_hand = R_eef @ self.mat(EEF, "hand_base")[:3, :3]
+        e_gel = R_hand[:, 0].copy()
+        e_tip = -R_hand[:, 1].copy()
+        e_gel[2] = e_tip[2] = 0.0
+        e_gel /= np.linalg.norm(e_gel)
+        e_tip /= np.linalg.norm(e_tip)
+        goal = tumor + forward_mm / 1000 * e_tip + lateral_mm / 1000 * e_gel
+        goal[2] = skin_z + height_mm / 1000
+        M = np.eye(4)
+        M[:3, :3] = R_eef
+        M[:3, 3] = goal - R_eef @ self.hand_point()
+        return M, goal
+
+    # ---------- ① 探して、カメラを腫瘍の真上 120mm へ ----------
+    def find(self):
+        return self.call(self.cli_find, FindTumor.Request()).detection
+
+    def approach(self, first_confirm=True):
+        for i in range(6):
+            d = self.find()
+            if not d.found:
+                self.get_logger().error("腫瘍が見つかりません（カメラから 25cm より遠いと見つからない）")
+                return None
+            tumor = self.point_in_base(d.header.frame_id, d.center)
+            O = self.mat(BASE, d.header.frame_id)
+            aim = (O @ np.array([0.0, 0.0, CAM_DIST, 1.0]))[:3]   # カメラの真正面 120mm の点
+            delta = tumor - aim
+            err = float(np.linalg.norm(delta))
+            self.get_logger().info(f"① 腫瘍まで {d.center.z * 1000:.0f} mm、"
+                                   f"真上 120mm からのずれ {err * 1000:.1f} mm")
+            if err < CENTER_TOL:
+                return d
+            if err > STEP_LIMIT:
+                delta *= STEP_LIMIT / err
+            M = self.mat(BASE, EEF)
+            M[:3, 3] += delta
+            if not self.move([M], f"カメラを腫瘍の真上へ（{i + 1} 回目）", confirm=(first_confirm and i == 0)):
+                return None
+        return self.find()
+
+    # ---------- 手首を短軸に合わせる：θ と θ+180° から選ぶ ----------
+    def align_wrist(self, d):
+        if d.aspect <= ROUND_ASPECT:
+            self.get_logger().info(f"   ほぼ丸い（長/短 {d.aspect:.2f}）ので手首は回しません")
+            return d
+        O = self.mat(BASE, d.header.frame_id)
+        a = math.radians(d.minor_axis_deg)          # 計測座標（X 右・Y 上）の向き → 光学座標（y 下）
+        minor = O[:3, :3] @ np.array([math.cos(a), -math.sin(a), 0.0])
+        e_gel = self.mat(BASE, "hand_base")[:3, 0]
+        d0 = wrap_axis(heading(minor) - heading(e_gel))
+        if abs(d0) <= ALIGN_TOL_DEG:
+            self.get_logger().info(f"   手首のずれ {d0:+.1f}° なので回しません")
+            return d
+        tumor = self.point_in_base(d.header.frame_id, d.center)
+        E = self.mat(BASE, EEF)
+        cam = O[:3, 3]
+        best = None
+        for deg in (d0, d0 - 180.0 if d0 > 0 else d0 + 180.0):
+            # (1) 40mm 上げて、カメラの位置を中心に手首を deg 回す経路
+            up = E.copy()
+            up[2, 3] += SAFE_UP
+            R = rotz(deg)
+            rot = np.eye(4)
+            rot[:3, :3] = R @ E[:3, :3]
+            rot[:3, 3] = cam + [0, 0, SAFE_UP] + R @ (E[:3, 3] - cam)
+            _, frac, jump, travel, _ = self.cartesian([up, rot])
+            # (2) その向きのまま、腫瘍をつまむ姿勢（の 5cm 上）に届くか（まだ測っていないので仮の高さ）
+            G, _ = self.grasp_eef(rot[:3, :3], tumor, tumor[2], 0.0, 0.0, 29.0)
+            G[2, 3] += 0.05
+            reach = self.ik_ok(G)
+            ok = frac >= 0.999 and jump <= JUMP_RAD and reach
+            cost = float(np.abs(travel).sum())
+            self.get_logger().info(f"   候補 {deg:+.1f}°：回す経路 {frac * 100:.0f}%、つまむ位置に"
+                                   f"{'届く' if reach else '届かない/ぶつかる'}、関節の回る量 計{cost:.0f}° → "
+                                   f"{'OK' if ok else 'NG'}")
+            if ok and (best is None or cost < best[0]):
+                best = (cost, deg, up, rot)
+        if best is None:
+            self.get_logger().error("どちらの向きでも届かない（またはぶつかる）ので止めます")
+            return None
+        self.get_logger().info(f"   手首を {best[1]:+.1f}° 回します")
+        if not self.move([best[2], best[3]], "手首を回す"):
+            return None
+        return self.approach(first_confirm=False)
+
+    # ---------- 全体の流れ ----------
+    def run(self):
+        input("カメラがファントムを 15〜20cm 上から見下ろす位置にアームを置いたら Enter")
+        self.stance(5, 5, 0)
+
+        # ① 探す → カメラを真上 120mm へ → 手首を合わせる
+        d = self.approach()
+        if d is None:
+            return False
+        d = self.align_wrist(d)
+        if d is None:
+            return False
+        self.get_logger().info(f"① 見つけました（自信度 {d.confidence:.2f}、長/短 {d.aspect:.2f}）")
+
+        # ② 精密に測る（ハンドの向きは tf から、カメラの光学座標で渡す）
+        O = self.mat(d.header.frame_id, "hand_base")
+        req = PreciseMeasure.Request()
+        req.gel_side_dir.x, req.gel_side_dir.y, req.gel_side_dir.z = (float(v) for v in O[:3, 0])
+        req.fingertip_dir.x, req.fingertip_dir.y, req.fingertip_dir.z = (float(v) for v in -O[:3, 1])
+        m = self.call(self.cli_measure, req)
+        if not m.success:
+            self.get_logger().error(f"② 計測に失敗: {m.message}")
+            return False
+        self.get_logger().info(f"② {m.message}")
+        tumor = self.point_in_base(m.center.header.frame_id, m.center.point)   # 皮膚平面上の腫瘍中心
+
+        # ③ つまみ方を計算する
+        req = PlanGrasp.Request()
+        req.profile_u, req.profile_v, req.use_policy = m.profile_u, m.profile_v, True
+        p = self.call(self.cli_plan, req)
+        if not p.success:
+            self.get_logger().error(f"③ 計算に失敗: {p.message}")
+            return False
+        self.get_logger().info(f"③ 指{p.fingers}本、slide {p.slide:.1f} / {p.slide_pad:.1f} mm、roll {p.roll:.1f}°、"
+                               f"forward {p.forward:+.1f}、lateral {p.lateral:+.1f}、height {p.height:.1f} mm")
+
+        # ④ 構える（このあと tf の指の位置が構えた形になる）
+        s = self.stance(p.slide, p.slide_pad, p.roll)
+        if not s.success:
+            self.get_logger().error(f"④ 構えに失敗: {s.message}")
+            return False
+        time.sleep(1.0)                        # 指が動き終わって tf に反映されるのを待つ
+        E = self.mat(BASE, EEF)
+        G, goal = self.grasp_eef(E[:3, :3], tumor, tumor[2], p.forward, p.lateral, p.height)
+        gel_z = goal[2] - GEL_R
+        self.get_logger().info(f"④ 構えました。つまむ位置の手先 ({G[0, 3] * 1000:.0f}, {G[1, 3] * 1000:.0f}, "
+                               f"{G[2, 3] * 1000:.0f}) mm、ゲルの面の高さ {gel_z * 1000:.0f} mm（机の上面 {TABLE_TOP_Z * 1000:.0f}）")
+        if gel_z < TABLE_TOP_Z + TABLE_MARGIN:
+            self.get_logger().error("ゲルの面が机に近すぎる目標です。止めます")
+            return False
+
+        # ⑤ 指を上げる（下りるとき指先が先に皮膚に当たらないように）
+        req = LiftFingers.Request()
+        req.deg = FINGER_LIFT_DEG
+        r = self.call(self.cli_lift, req)
+        if not r.success:
+            self.get_logger().error(f"⑤ 指を上げられません: {r.message}")
+            return False
+        self.get_logger().info("⑤ 指を上げました")
+
+        # 腫瘍の上へ：上げる → 横へ（元の main.py と同じ。高さ = max(今, 目標) + 40mm）
+        safe_z = max(E[2, 3], G[2, 3]) + SAFE_UP
+        up = E.copy()
+        up[2, 3] = safe_z
+        above = G.copy()
+        above[2, 3] = safe_z
+        if not self.move([up, above], "腫瘍の上へ"):
+            return False
+        if not self.move([G], "まっすぐ下ろす"):
+            return False
+
+        # ⑥ つまむ → 保持 → 離す
+        r = self.run_action(self.act_pinch, Pinch.Goal(),
+                            lambda fb: self.get_logger().info(f"   つまみ中: {fb.feedback.phase}"))
+        ok = r is not None and r.success
+        self.get_logger().info(f"⑥ つまむ: {'成功' if ok else '失敗'} {'' if r is None else r.message}")
+
+        # 上げて、指をまっすぐに戻す
+        self.move([above], "上げる", confirm=False)
+        self.stance(5, 5, 0)
+        self.get_logger().info("終わりました")
+        return ok
+
+
+def main():
+    rclpy.init()
+    node = ArmTask()
+    try:
+        node.run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

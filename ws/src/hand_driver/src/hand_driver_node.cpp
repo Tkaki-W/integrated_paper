@@ -93,25 +93,21 @@ public:
         ament_index_cpp::get_package_share_directory("hand_driver") + "/config/motions");
     startup_motion_ = declare_parameter("startup_motion", std::string(""));
     command_move_ms_ = declare_parameter("command_move_ms", 300);
+    home_move_ms_ = declare_parameter("home_move_ms", 2000);
     auto currents = declare_parameter("currents", std::vector<int64_t>{80, 50, 50, 50, 50, 50, 350, 100,
                                                                         50, 50, 350, 100, 50, 50, 50, 50});
 
     js_pub_ = create_publisher<sensor_msgs::msg::JointState>("joint_states", 10);
     robot_.open(port_, [this](const std::vector<IdValue>& p) { publishPositions(p); });
 
-    // 初期化: トルク ON → 電流の上限 → バッファを空に → 振動 0 → 全関節 0
+    // 初期化: トルク ON → 電流の上限 → バッファを空に → 振動 0。全関節 0 へは goHome()（起動後に別スレッドで）
     std::vector<IdValue> cur;
     for (size_t i = 0; i < currents.size(); i++) cur.emplace_back(static_cast<uint8_t>(i + 1), static_cast<int>(currents[i]));
     robot_.setTorque(true);
     robot_.writeCurrent(cur);
     robot_.executeCommand(0);
     robot_.setFrequency(0);
-    std::vector<IdValue> home;
-    for (uint8_t id = 1; id <= 16; id++) home.emplace_back(id, 0);
-    home[SLIDE_GEL - 1].second = 30;   // スライドは 0 だと内側の限界に押し付けてしまうので 30
-    home[SLIDE_PAD - 1].second = 30;
-    robot_.writePosition(home);
-    RCLCPP_INFO(get_logger(), "ハンドにつないで初期位置へ動かしました: %s", port_.c_str());
+    RCLCPP_INFO(get_logger(), "ハンドにつなぎました: %s", port_.c_str());
 
     // 動きを待つ処理（サービス・アクション）と、位置の読み取りが別スレッドで同時に動けるようにする
     cb_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
@@ -146,6 +142,22 @@ public:
   ~HandDriverNode() override { robot_.close(); }
 
   // 起動時の動き（config の startup_motion）。空なら何もしない
+  // 全関節を 0 へ（スライドは 30）。16 個を一度に一気に動かすと、電流が一度に流れて電源の電圧が落ち、
+  // 全サーボがアラーム（赤い点滅）でトルクを切ることがあった → 指ごとに分けて、home_move_ms かけてゆっくり動かす
+  void goHome() {
+    busy_ = true;
+    const std::vector<std::vector<uint8_t>> groups = {
+        {FLEX_GEL, ROLL_GEL, SLIDE_GEL, 15}, {FLEX_PAD, ROLL_PAD, SLIDE_PAD, 16}, {7, 8, 9, 10}, {11, 12, 13, 14}};
+    for (auto& g : groups) {
+      std::vector<IdValue> home;
+      for (uint8_t id : g) home.emplace_back(id, (id == SLIDE_GEL || id == SLIDE_PAD) ? 30 : 0);   // スライドは内側の限界より少し外
+      robot_.setJoints(home, static_cast<uint16_t>(home_move_ms_));
+      std::this_thread::sleep_for(std::chrono::milliseconds(home_move_ms_ + margin_ms_));
+    }
+    busy_ = false;
+    RCLCPP_INFO(get_logger(), "初期位置へ動かしました");
+  }
+
   void playStartupMotion() {
     if (startup_motion_.empty()) return;
     std::string msg;
@@ -220,12 +232,13 @@ private:
       return true;
     };
 
+    const bool gel_only = gh->get_goal()->gel_only;   // 1本で押すときはパッド指を動かさない
     phase("closing");
-    robot_.pinchTo(pinch_target_, static_cast<uint16_t>(pinch_move_ms_));
+    robot_.pinchTo(pinch_target_, static_cast<uint16_t>(pinch_move_ms_), gel_only);
     bool ok = wait(pinch_move_ms_ + margin_ms_);
     if (ok) { phase("holding"); ok = wait(pinch_hold_ms_); }
     phase("releasing");                     // 止められても、必ず離す
-    robot_.pinchTo(release_target_, static_cast<uint16_t>(release_move_ms_));
+    robot_.pinchTo(release_target_, static_cast<uint16_t>(release_move_ms_), gel_only);
     std::this_thread::sleep_for(std::chrono::milliseconds(release_move_ms_ + margin_ms_));
     busy_ = false;
 
@@ -305,7 +318,7 @@ private:
   std::vector<IdValue> last_command_;
   int64_t command_move_ms_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr cmd_sub_;
-  int64_t joint_move_ms_, margin_ms_, pinch_target_, release_target_, pinch_move_ms_, release_move_ms_, pinch_hold_ms_;
+  int64_t home_move_ms_, joint_move_ms_, margin_ms_, pinch_target_, release_target_, pinch_move_ms_, release_move_ms_, pinch_hold_ms_;
   std::atomic<bool> busy_{false};
   rclcpp::CallbackGroup::SharedPtr cb_group_;
   rclcpp::TimerBase::SharedPtr poll_timer_;
@@ -323,7 +336,7 @@ int main(int argc, char** argv) {
   auto node = std::make_shared<hand_driver::HandDriverNode>();
   rclcpp::executors::MultiThreadedExecutor exec;
   exec.add_node(node);
-  std::thread([node] { node->playStartupMotion(); }).detach();   // 起動時の動き（あれば）
+  std::thread([node] { node->goHome(); node->playStartupMotion(); }).detach();   // 初期位置へゆっくり → 起動時の動き（あれば）
   exec.spin();
   rclcpp::shutdown();
   return 0;

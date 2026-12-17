@@ -1,6 +1,7 @@
 # 精密計測。結果はカメラの光学フレーム（x 右・y 下・z 前）
 geometry_msgs/Vector3 gel_side_dir    # ハンドの向き（tf から）。プロファイルの切り方に使う
 geometry_msgs/Vector3 fingertip_dir
+bool quick                            # true: 1 回だけ測って保存しない（皮膚の法線を知るためだけ）
 ---
 bool success
 string message

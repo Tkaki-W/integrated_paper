@@ -81,17 +81,23 @@ class Camera:
             raise RuntimeError("腫瘍が見えません（手首を回すか決められません）")
         return float(np.median(aspects)), rgb_detect.mean_axis_angle(angles)
 
-    def precise_measure(self, hand_dirs):
+    def precise_measure(self, hand_dirs, quick=False):
         # N_MEASURE 回測って中央値をとり、CameraResult（カメラの座標）を返す。1 回も測れなければ RuntimeError
+        # quick: 1 回だけ測って、画像・数値を保存しない（皮膚の法線を知りたいだけのとき）
         # hand_dirs: ハンドの向き（ゲル指の向き・指先の向き、計測座標）。プロファイルをこの向きで切る（強化学習と同じ向き）
         # 前提: D405 が腫瘍の真上 TARGET_DIST [mm] くらいにある
         log_dir = os.path.join(config.LOG_DIR, "precise_" + time.strftime("%Y%m%d_%H%M%S"))
-        os.makedirs(log_dir, exist_ok=True)
+        if not quick:
+            os.makedirs(log_dir, exist_ok=True)
 
         # 1. 何回か測る
         results = []
-        for i in range(config.N_MEASURE):
+        for i in range(1 if quick else config.N_MEASURE):
             res = self.measure_once(hand_dirs)
+            if quick:
+                if res is not None:
+                    results.append(res)
+                continue
             color, depth_m, intr = self.last_frame
             cv2.imwrite(os.path.join(log_dir, f"measure_{i}.png"), rgb_detect.draw(color, self.last_detection, intr))
             # 後から解析し直せるように、深度も保存
@@ -128,6 +134,8 @@ class Camera:
             if spread > config.SPREAD_WARN:
                 print(f"※ {name} が測るたびに {spread:.2f} mm ばらついています")
 
+        if quick:
+            return result
         with open(os.path.join(log_dir, "result.json"), "w", encoding="utf-8") as f:
             json.dump({"result": result.to_dict(),
                        "each": [each_to_dict(res) for res in results]}, f, ensure_ascii=False, indent=2)

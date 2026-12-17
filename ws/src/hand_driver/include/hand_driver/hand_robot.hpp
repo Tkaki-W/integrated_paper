@@ -67,12 +67,13 @@ public:
     moveWithTime(m, move_ms);
   }
 
-  // つまむ指（ID1・ID4）を target に（元: tummiPartial）
-  void pinchTo(int target, uint16_t move_ms) {
+  // つまむ指（ID1・ID4）を target に（元: tummiPartial）。gel_only ならゲル指（ID1）だけ
+  void pinchTo(int target, uint16_t move_ms, bool gel_only = false) {
     executeCommand(0);
     vibrationEnable(false);
     executeCommand(1);
-    moveWithTime({{1, target}, {4, -target}}, move_ms);
+    if (gel_only) moveWithTime({{1, target}}, move_ms);
+    else moveWithTime({{1, target}, {4, -target}}, move_ms);
   }
 
 private:

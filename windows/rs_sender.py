@@ -28,8 +28,10 @@ def open_camera(w, h, fps):
     cfg.enable_stream(rs.stream.color, w, h, rs.format.rgb8, fps)
     prof = pipe.start(cfg)
     ds = prof.get_device().first_depth_sensor()
-    # プリセット Default、自動露出、深度 1＝1mm
-    for opt, val in ((rs.option.visual_preset, 1), (rs.option.enable_auto_exposure, 1), (rs.option.depth_units, 0.001)):
+    # プリセット Default、自動露出。深度の単位（depth_units）はいじらない：
+    #   動き出した後に変えると「設定は 1mm なのに中身は 0.1mm 単位」になることがあった（深度が 10 倍になる）。
+    #   単位は下の送信ループで、フレームごとに get_units() を読んで mm に直す
+    for opt, val in ((rs.option.visual_preset, 1), (rs.option.enable_auto_exposure, 1)):
         if ds.supports(opt):
             try:
                 ds.set_option(opt, val)
@@ -66,6 +68,7 @@ def main():
     pipe, align, scale, intr = open_camera(a.width, a.height, a.fps)
     sock = connect(a.host, a.port)
     n, t0 = 0, time.time()
+    units = None
     try:
         while True:
             fs = align.process(pipe.wait_for_frames(5000))
@@ -74,8 +77,12 @@ def main():
                 continue
             color = np.asanyarray(c.get_data()).tobytes()
             depth = np.asanyarray(d.get_data())
-            if abs(scale - 0.001) > 1e-6:  # mm にそろえる
-                depth = np.clip(depth.astype(np.float64) * scale * 1000.0, 0, 65535).astype(np.uint16)
+            u = d.get_units()              # このフレームの深度の単位 [m]（D405 は普通 0.0001 ＝ 0.1mm）
+            if u != units:
+                print(f"深度の単位: {u} m（mm に直して送ります）")
+                units = u
+            if abs(u - 0.001) > 1e-9:      # mm にそろえる
+                depth = np.clip(depth.astype(np.float64) * u * 1000.0, 0, 65535).astype(np.uint16)
             depth = depth.tobytes()
             head = HEADER.pack(MAGIC, intr.width, intr.height, intr.fx, intr.fy, intr.ppx, intr.ppy,
                                *list(intr.coeffs)[:5], time.time(), len(color), len(depth))

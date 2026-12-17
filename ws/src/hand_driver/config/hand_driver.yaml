@@ -1,6 +1,7 @@
 /**:
   ros__parameters:
-    port: /dev/ttyUSB0      # ls /dev/ttyUSB* /dev/ttyACM* で確認
+    # つなぎ直すと ttyUSB0 → ttyUSB1 と番号が変わるので、変わらない名前で指定する（ls -l /dev/serial/by-id で確認）
+    port: /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_AR0KBAMB-if00-port0
     joint_move_ms: 1000     # 構え・指上げにかける時間
     command_move_ms: 300    # joint_command（関節を名前で指定）で動かす時間
     margin_ms: 300          # 動き終わるまでの余裕

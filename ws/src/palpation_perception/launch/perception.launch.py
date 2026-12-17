@@ -26,6 +26,7 @@ def generate_launch_description():
             "depth_module.color_profile": profile,
             "enable_color": "true",
             "align_depth.enable": "true",
+            "pointcloud.enable": "false",         # 点群は使わない（Octomap を使うときだけ true に）
             "depth_module.visual_preset": "1",
             "depth_module.enable_auto_exposure": "true",
         }.items())

@@ -1,4 +1,5 @@
 # つまむ → 保持 → 離す（決まった動き）
+bool gel_only        # true: ゲル指だけ動かす（1本で押すとき。パッド指は下げない）
 ---
 bool success
 string message

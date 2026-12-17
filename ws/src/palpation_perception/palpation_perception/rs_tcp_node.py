@@ -5,22 +5,29 @@
 #     /camera/camera/color/image_rect_raw                  rgb8
 #     /camera/camera/aligned_depth_to_color/image_raw      16UC1（1＝1mm）
 #     /camera/camera/color/camera_info
+#     /camera/camera/depth/color/points                    点群（MoveIt の Octomap 用。4 画素おきに間引き、7〜50cm だけ）
+#                                                          受け取る人がいるときだけ作る（重いので）
 #     tf camera_link → camera_color_optical_frame（固定）
+import array
 import socket
 import struct
 import threading
 
+import numpy as np
 import rclpy
 from geometry_msgs.msg import TransformStamped
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import CameraInfo, Image
+from sensor_msgs.msg import CameraInfo, Image, PointCloud2
+from sensor_msgs_py import point_cloud2
 from tf2_ros import StaticTransformBroadcaster
 
 NS = "/camera/camera"
 OPTICAL = "camera_color_optical_frame"
 HEADER = struct.Struct("<4sHH4d5ddII")  # rs_sender.py と同じ並び
 MAGIC = b"RSF1"
+STEP = 4                 # 点群は 4 画素おき（1280x720 → 約 5.8 万点）
+Z_MIN, Z_MAX = 0.07, 0.5  # 点群に入れる距離 [m]
 
 
 def recv_exact(conn, n):
@@ -41,6 +48,7 @@ class RsTcp(Node):
         self.pub_c = self.create_publisher(Image, NS + "/color/image_rect_raw", qos_profile_sensor_data)
         self.pub_d = self.create_publisher(Image, NS + "/aligned_depth_to_color/image_raw", qos_profile_sensor_data)
         self.pub_i = self.create_publisher(CameraInfo, NS + "/color/camera_info", qos_profile_sensor_data)
+        self.pub_p = self.create_publisher(PointCloud2, NS + "/depth/color/points", qos_profile_sensor_data)
 
         # camera_link（x 前・y 左・z 上）→ 光学フレーム（x 右・y 下・z 前）
         t = TransformStamped()
@@ -91,12 +99,27 @@ class RsTcp(Node):
         info.r = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
         info.p = [fx, 0.0, ppx, 0.0, 0.0, fy, ppy, 0.0, 0.0, 0.0, 1.0, 0.0]
         self.pub_i.publish(info)
+        if self.pub_p.get_subscription_count() > 0:   # 点群は重いので、Octomap などが受け取るときだけ作る
+            self.pub_p.publish(self.to_cloud(depth, w, hgt, fx, fy, ppx, ppy, info.header))
+
+    @staticmethod
+    def to_cloud(depth, w, h, fx, fy, ppx, ppy, header):
+        # 深度画像 → 点群（光学フレーム：x 右・y 下・z 前）。ピンホールの式 x = (u - ppx) * z / fx
+        z = np.frombuffer(depth, dtype=np.uint16).reshape(h, w)[::STEP, ::STEP] * 0.001
+        v, u = np.mgrid[0:h:STEP, 0:w:STEP]
+        ok = (z > Z_MIN) & (z < Z_MAX)
+        z, u, v = z[ok], u[ok], v[ok]
+        pts = np.stack([(u - ppx) * z / fx, (v - ppy) * z / fy, z], axis=1).astype(np.float32)
+        return point_cloud2.create_cloud_xyz32(header, pts)
 
     @staticmethod
     def to_msg(data, w, h, enc, bpp, stamp):
         m = Image(height=h, width=w, encoding=enc, is_bigendian=0, step=w * bpp)
         m.header.stamp, m.header.frame_id = stamp, OPTICAL
-        m.data = data
+        # bytes をそのまま入れると、rclpy が 1 バイトずつ 0〜255 か確かめる（1280x720 で 1 枚 1 秒近く）→ array で渡すと一瞬
+        buf = array.array("B")
+        buf.frombytes(data)
+        m.data = buf
         return m
 
     def destroy_node(self):
