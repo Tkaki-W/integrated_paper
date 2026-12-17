@@ -1,11 +1,11 @@
 """xArm7 ＋ ハンド ＋ D405 を MoveIt 2 で動かす（rviz で目標を動かして Plan → Execute）
 
-  ros2 launch palpation_moveit_config moveit.launch.py                          # にせ物のアーム（実機なし）
-  ros2 launch palpation_moveit_config moveit.launch.py robot_ip:=192.168.1.211  # 実機のアーム
-  ros2 launch palpation_moveit_config moveit.launch.py robot_ip:=192.168.1.211 octomap:=false  # 点群を使わない（机だけ）
-  カメラの点群（Octomap）を使うときは、先に別のターミナルでカメラを起動しておく:
-    ros2 launch palpation_bringup bringup.launch.py rviz:=false
-  （ハンドの実機の指の形も映したいときも、bringup の hand_driver が出す /hand/joint_states を使う）
+  ふだんは bringup から起動する（カメラ・ハンドと一緒に）:
+    ros2 launch palpation_bringup bringup.launch.py arm:=true robot_ip:=192.168.1.211
+  アームと MoveIt だけ試すとき:
+    ros2 launch palpation_moveit_config moveit.launch.py                          # にせ物のアーム（実機なし）
+    ros2 launch palpation_moveit_config moveit.launch.py robot_ip:=192.168.1.211  # 実機のアーム
+  octomap:=true でカメラの点群を障害物にする（既定 false ＝ 机だけ）。rviz:=false で rviz を出さない
 
 中で動くもの
   ros2_control_node … アームのドライバ（にせ物 or 実機）＋ コントローラ（軌道を受け取って関節を動かす）
@@ -20,6 +20,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from moveit_configs_utils import MoveItConfigsBuilder
@@ -82,7 +83,7 @@ def launch_setup(context):
              parameters=[moveit_config.robot_description]),
         Node(package="moveit_ros_move_group", executable="move_group", output="screen",
              parameters=[moveit_config.to_dict(), octomap]),
-        Node(package="rviz2", executable="rviz2",
+        Node(package="rviz2", executable="rviz2", condition=IfCondition(LaunchConfiguration("rviz")),
              arguments=["-d", os.path.join(pkg, "rviz", "moveit.rviz")],
              parameters=[moveit_config.robot_description, moveit_config.robot_description_semantic,
                          moveit_config.robot_description_kinematics, moveit_config.planning_pipelines,
@@ -98,5 +99,6 @@ def generate_launch_description():
                               description="xArm の IP（空ならにせ物のアーム）。研究室の xArm は 192.168.1.211"),
         DeclareLaunchArgument("octomap", default_value="false",
                               description="false にするとカメラの点群（Octomap）を使わず、机だけを障害物にする"),
+        DeclareLaunchArgument("rviz", default_value="true", description="MoveIt 版の rviz を出すか"),
         OpaqueFunction(function=launch_setup),
     ])

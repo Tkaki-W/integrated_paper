@@ -1,6 +1,0 @@
-# つまむ → 保持 → 離す（決まった動き）
----
-bool success
-string message
----
-string phase          # closing / holding / releasing

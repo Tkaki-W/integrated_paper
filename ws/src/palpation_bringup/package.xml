@@ -10,5 +10,6 @@
   <exec_depend>palpation_planner</exec_depend>
   <exec_depend>hand_driver</exec_depend>
   <exec_depend>palpation_description</exec_depend>
+  <exec_depend>palpation_moveit_config</exec_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>
