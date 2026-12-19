@@ -120,6 +120,7 @@ class Task(Node):
     def __init__(self):
         super().__init__("palpation_task")
         mode = str(self.declare_parameter("arm", "auto").value).lower()   # auto / true / false
+        self.use_rl = bool(self.declare_parameter("rl", True).value)     # 強化学習の補正を使うか（-p rl:=false で球の式だけ）
         self.cli_find = self.create_client(FindTumor, "/find_tumor")
         self.cli_measure = self.create_client(PreciseMeasure, "/precise_measure")
         self.cli_plan = self.create_client(PlanGrasp, "/plan_grasp")
@@ -136,6 +137,7 @@ class Task(Node):
         else:
             self.arm = mode in ("true", "1", "yes")
         self.get_logger().info(f"アーム: {'使う' if self.arm else '使わない'}（arm:={mode}）")
+        self.get_logger().info(f"強化学習の補正: {'あり' if self.use_rl else 'なし（球の式だけ）'}（rl:={str(self.use_rl).lower()}）")
 
         clis = [self.cli_find, self.cli_measure, self.cli_plan, self.cli_stance, self.cli_lift]
         acts = [(self.act_pinch, "/hand/pinch")]
@@ -412,7 +414,7 @@ class Task(Node):
     # ---------- ③〜⑤ 計算して構え、指を上げる（アームあり・なし共通） ----------
     def plan_and_set(self, m):
         req = PlanGrasp.Request()
-        req.profile_u, req.profile_v, req.use_policy = m.profile_u, m.profile_v, True
+        req.profile_u, req.profile_v, req.use_policy = m.profile_u, m.profile_v, self.use_rl
         p = self.call(self.cli_plan, req)
         if not p.success:
             self.get_logger().error(f"③ 計算に失敗: {p.message}")
