@@ -21,7 +21,7 @@ import numpy as np
 import cv2
 
 from palpation_perception.frames import pixel_to_point, DEPTH_MIN_M, DEPTH_MAX_M
-# プロファイルの点の位置は、強化学習と同じもの（hand_sim/ は Mojuco からのコピー）
+# プロファイルの点の位置は、強化学習と同じもの（hand_sim/ は Mujoco からのコピー）
 from hand_sim.observation import U as PROFILE_U, V as PROFILE_V   # 短軸 17 点・長軸 23 点
 
 # ① 解析範囲 ② 皮膚平面

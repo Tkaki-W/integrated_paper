@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-# 構えの計算はシミュレーションと同じもの（hand_sim/ は Mojuco からのコピー）
+# 構えの計算はシミュレーションと同じもの（hand_sim/ は Mujoco からのコピー）
 from hand_sim.baseline import placement, press_formula, sphere_formula
 from hand_sim.observation import ACT_SCALE, N_ACTOR, N_PRIV, actor_obs, estimate
 
@@ -66,7 +66,7 @@ class Planner:
 
 def load_policy(path):
     # 方策（PPO の zip）を読む。
-    # 学習は numpy 2 の環境（Windows の Mojuco）でしたが、ROS 2 Jazzy は numpy 1 系なので、
+    # 学習は numpy 2 の環境（Windows の Mujoco）でしたが、ROS 2 Jazzy は numpy 1 系なので、
     # zip の中で numpy ごと保存された値（空間・学習途中の観測など）はそのままでは読めない。
     # 推論には要らないか、中身が分かっている値なので、ここで作ったものに差し替えて読む。
     from gymnasium import spaces

@@ -38,4 +38,4 @@ ros2 launch palpation_description display.launch.py
 
 ①④の付け根の軸の位置は CAD の軸受けから推定したもの。実機とずれていたら hand.xacro の aux_finger を直す。
 
-メッシュは Mojuco/assets/meshes のコピー（palm_palm_1 は手のひら palm_palm_1_body と①④の指 f*_link0〜3 に切り分けた）と、治具の下のパーツ（jig_lower.stl、STEP から変換）。上の板は箱＋円で近似。（palm_palm_0 は CAD に混じっていた細い棒を消した）。
+メッシュは Mujoco/assets/meshes のコピー（palm_palm_1 は手のひら palm_palm_1_body と①④の指 f*_link0〜3 に切り分けた）と、治具の下のパーツ（jig_lower.stl、STEP から変換）。上の板は箱＋円で近似。（palm_palm_0 は CAD に混じっていた細い棒を消した）。

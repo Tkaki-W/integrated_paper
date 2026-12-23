@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- 触診ハンド（中央の2本の指：ゲル指・パッド指）
-     座標は CAD（Mojuco/CLAUDE.md）と同じ：x＝横（ゲル指が＋）、y＝指の長さ方向（指先が −y）、z＝上下（手の甲が＋）
-     メッシュは Mojuco/assets/meshes（mm・CAD の位置のまま）を 0.001 倍して使う
+     座標は CAD（Mujoco/CLAUDE.md）と同じ：x＝横（ゲル指が＋）、y＝指の長さ方向（指先が −y）、z＝上下（手の甲が＋）
+     メッシュは Mujoco/assets/meshes（mm・CAD の位置のまま）を 0.001 倍して使う
      関節の値（hand_driver の joint_states と同じ決まり）
        *_slide : CAD の位置から外側へ [m]（実機の内側の限界が 0.005）
        *_roll  : 内側へ傾ける向きが＋ [rad]（0 でゲル・パッドが真下）

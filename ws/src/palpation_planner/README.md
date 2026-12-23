@@ -7,7 +7,7 @@
 |---|---|
 | steps/plan.py の plan()・correction() | palpation_planner/core.py（ROS なし）|
 | ― | palpation_planner/planner_node.py（サービス `plan_grasp`）|
-| hand_sim/（Mojuco のコピー） | hand_sim/（そのまま。名前を変えると方策が読めない）|
+| hand_sim/（Mujoco のコピー） | hand_sim/（そのまま。名前を変えると方策が読めない）|
 | models/run11.zip | models/run11.zip |
 
 ## 確かめる（実機なし）
