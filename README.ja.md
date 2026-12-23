@@ -8,7 +8,11 @@
 
 システムは ROS 2（Jazzy）で作成した。早稲田大学 岩田研究室での卒業論文の研究。
 
-<!-- VIDEO: github.com の編集画面でこの行を消して、demo.mp4 をここにドラッグする -->
+
+
+https://github.com/user-attachments/assets/e715f31f-ee81-48ef-b75b-f736a3393e96
+
+
 
 **ハードウェア**
 - アーム：UFACTORY xArm7
