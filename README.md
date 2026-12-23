@@ -43,7 +43,7 @@ So a policy learns only the **residual**, a small correction added to the formul
 
 | Simulation | Formula only | Formula + policy |
 |---|---|---|
-| Random ellipsoids (150) | 33% | 92% |
+| Random ellipsoids (150) | 43% | 99% |
 | Random spheres (150) | 92% | 96% |
 | Most elongated test phantom (2.5:1), 50 trials | 0% | 98% |
 | Deepest test phantom (25 mm sphere, 75% buried), 50 trials | 16% | 100% |
