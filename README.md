@@ -8,7 +8,11 @@ The grasp comes from a geometric formula, corrected by a reinforcement learning 
 
 The system is built on ROS 2 (Jazzy). It is part of my bachelor's thesis research at Iwata Lab, Waseda University.
 
-<!-- VIDEO: on github.com, delete this line and drag demo.mp4 here -->
+
+
+https://github.com/user-attachments/assets/3c6f295b-3646-4c7b-ad2b-2c7e4d32788b
+
+
 
 **Hardware**
 - Arm: UFACTORY xArm7
